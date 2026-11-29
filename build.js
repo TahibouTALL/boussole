@@ -1,7 +1,8 @@
 // Génère index.html (page autonome pour l'hébergement statique) à partir de boussole.html (source publiée comme artefact Claude).
 const fs = require('fs');
-const body = fs.readFileSync('boussole.html', 'utf8');
-const html = `<!doctype html>
+
+function wrap(body) {
+  return `<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="utf-8">
@@ -13,5 +14,12 @@ ${body}
 </body>
 </html>
 `;
-fs.writeFileSync('index.html', html);
-console.log('index.html généré (' + html.length + ' octets)');
+}
+
+if (require.main === module) {
+  const html = wrap(fs.readFileSync('boussole.html', 'utf8'));
+  fs.writeFileSync('index.html', html);
+  console.log('index.html généré (' + html.length + ' octets)');
+}
+
+module.exports = { wrap };
