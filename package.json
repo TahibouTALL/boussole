@@ -1,0 +1,16 @@
+{
+  "name": "boussole",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Plateforme personnelle d'organisation avec assistant en français",
+  "scripts": {
+    "build": "node build.js",
+    "preview": "node .claude/serve.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0"
+  }
+}

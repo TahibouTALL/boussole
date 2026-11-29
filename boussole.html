@@ -834,7 +834,14 @@ function renderChat() {
     $('#chatInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#chatForm').requestSubmit(); } });
     $('#chatInput').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'; });
   }
-  $('#chatStatus').innerHTML = state.aiReady ? `<span class="dot" style="background:var(--ok)"></span>Comprend le français naturel · IA` : `<span class="dot" style="background:var(--amber)"></span>Mode simple : phrases courtes`;
+  $('#chatStatus').innerHTML = state.aiReady ? `<span class="dot" style="background:var(--ok)"></span>Comprend le français naturel · IA${sampleFn ? '' : ' (serveur)'}` : `<span class="dot" style="background:var(--amber)"></span>Mode simple : phrases courtes`;
+  const needKey = !!(serverAI && serverAI.configured && serverAI.needsPassword && !getAppKey());
+  let keyForm = $('#keyForm');
+  if (needKey && !keyForm) {
+    keyForm = document.createElement('form'); keyForm.id = 'keyForm'; keyForm.className = 'chat-form'; keyForm.style.borderTop = '0'; keyForm.style.paddingBottom = '0';
+    keyForm.innerHTML = `<input class="input" type="password" id="keyInput" placeholder="Mot de passe de l'assistant" aria-label="Mot de passe de l'assistant" autocomplete="current-password"><button class="send" type="submit" aria-label="Déverrouiller">${I.check}</button>`;
+    c.insertBefore(keyForm, $('#chatForm'));
+  } else if (!needKey && keyForm) keyForm.remove();
   const log = $('#chatLog');
   if (!state.chat.length) state.chat.push({ role: 'bot', text: "Bonjour ! Dites-moi ce que vous avez à faire ou à planifier, je m'occupe de le ranger au bon endroit. Par exemple : « j'ai cours demain à 14h », « je dois réviser les maths pour vendredi », ou « qu'est-ce que j'ai lundi ? »" });
   log.innerHTML = state.chat.map(m => `<div class="msg ${m.role} ${m.pending ? 'pending' : ''}">${esc(m.text)}${m.cards && m.cards.length ? `<div class="cards">${m.cards.map(k => `<div class="mcard"><span class="b" style="background:${esc(k.color)}"></span><div><strong>${esc(k.title)}</strong><span>${esc(k.sub)}</span></div></div>`).join('')}</div>` : ''}</div>`).join('');
@@ -843,10 +850,34 @@ function renderChat() {
 }
 function pushMsg(role, text, extra = {}) { const m = { role, text, ...extra }; state.chat.push(m); renderChat(); return m; }
 
-let sampleFn = null;
+let sampleFn = null, serverAI = null;
+const APP_KEY = 'boussole:appkey';
+function getAppKey() { try { return localStorage.getItem(APP_KEY) || ''; } catch (e) { return ''; } }
+function setAppKey(v) { try { if (v) localStorage.setItem(APP_KEY, v); else localStorage.removeItem(APP_KEY); } catch (e) {} }
 async function initAI() {
   try { sampleFn = window.claude?.use ? await window.claude.use('sample') : null; } catch (e) { sampleFn = null; }
-  state.aiReady = !!sampleFn; if (state.ready) renderChat();
+  if (!sampleFn && !window.claude) {
+    // Hébergée hors de Claude : l'IA passe par la fonction serveur api/chat si elle existe.
+    try { const r = await fetch('api/chat', { method: 'GET', cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j && j.ok) serverAI = { configured: !!j.configured, needsPassword: !!j.needsPassword }; } } catch (e) { serverAI = null; }
+  }
+  state.aiReady = !!sampleFn || !!(serverAI && serverAI.configured);
+  if (state.ready) renderChat();
+}
+async function askServer(turns) {
+  const headers = { 'content-type': 'application/json' };
+  const key = getAppKey(); if (key) headers['x-app-key'] = key;
+  const r = await fetch('api/chat', { method: 'POST', headers, body: JSON.stringify({ messages: turns }) });
+  if (r.status === 401) { setAppKey(''); state.needsKey = true; throw { code: 'password', message: 'password required' }; }
+  if (r.status === 503) throw { code: 'not_configured', message: 'no key' };
+  if (r.status === 429) throw { code: 'rate_limited', message: 'rate limited' };
+  if (!r.ok) throw { code: 'upstream_error', message: 'HTTP ' + r.status };
+  const j = await r.json();
+  if (j.refused) throw { code: 'refused', message: 'refused' };
+  const text = String(j.text || '');
+  try { return JSON.parse(text); } catch (e) { /* tolerant parse below */ }
+  const a = text.indexOf('{'), b = text.lastIndexOf('}');
+  if (a >= 0 && b > a) { try { return JSON.parse(text.slice(a, b + 1)); } catch (e) { /* fall through */ } }
+  throw { code: 'invalid_json', message: 'no json', text };
 }
 function buildContext() {
   const t = today();
@@ -886,7 +917,7 @@ async function askClaude(text) {
   for (const m of hist) { if (m.role === 'user' || m.role === 'bot') turns.push({ role: m.role === 'user' ? 'user' : 'assistant', content: m.text.slice(0, 1200) }); }
   if (turns[turns.length - 1].role !== 'user' || turns.length === 1) { /* ok */ }
   turns.push({ role: 'user', content: text });
-  const out = await sampleFn.json(turns, { modelTier: 'quick', cache: false });
+  const out = sampleFn ? await sampleFn.json(turns, { modelTier: 'quick', cache: false }) : await askServer(turns);
   if (!out || typeof out !== 'object') throw { code: 'invalid_json', message: 'bad shape' };
   return { actions: Array.isArray(out.actions) ? out.actions : [], reply: typeof out.reply === 'string' ? out.reply : '' };
 }
@@ -900,11 +931,13 @@ async function handleChat(text) {
   pushMsg('user', text);
   const pending = pushMsg('bot', 'Je réfléchis…', { pending: true });
   let result = null, note = '';
-  if (sampleFn) {
+  if (sampleFn || (serverAI && serverAI.configured)) {
     try { result = await askClaude(text); }
     catch (e) {
       const code = e && e.code;
-      if (['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed'].includes(code)) { sampleFn = null; state.aiReady = false; note = "L'IA n'est pas autorisée sur cette page : je continue en mode simple (phrases courtes du type « cours demain à 14h »)."; }
+      if (code === 'password') { note = "L'assistant IA est protégé par un mot de passe : saisissez-le sous la conversation, puis renvoyez votre message. En attendant, j'ai utilisé mon mode simple."; }
+      else if (code === 'not_configured') { serverAI.configured = false; state.aiReady = false; note = "La clé API n'est pas encore configurée sur le serveur : je continue en mode simple."; }
+      else if (['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed'].includes(code)) { sampleFn = null; state.aiReady = false; note = "L'IA n'est pas autorisée sur cette page : je continue en mode simple (phrases courtes du type « cours demain à 14h »)."; }
       else if (code === 'invalid_json' || code === 'empty_completion' || code === 'refused') { note = "Je n'ai pas bien saisi ; j'ai essayé une lecture simple de votre message."; }
       else if (code !== 'cancelled') note = ERR_COPY[code] || ERR_COPY.upstream_error;
     }
@@ -1322,9 +1355,10 @@ document.addEventListener('input', e => {
   if (e.target.id === 'projNotes') { clearTimeout(notesTimer); const v = e.target.value; notesTimer = setTimeout(() => { const p = projectById(state.projectId); if (p && (p.notes || '') !== v) store.put('projects', { ...p, notes: v }); }, 700); }
 });
 document.addEventListener('submit', async e => {
-  const form = e.target; const kind = form.dataset.form; if (!kind && form.id !== 'chatForm') return;
+  const form = e.target; const kind = form.dataset.form; if (!kind && form.id !== 'chatForm' && form.id !== 'keyForm') return;
   e.preventDefault();
   if (form.id === 'chatForm') { const inp = $('#chatInput'); const v = inp.value; inp.value = ''; inp.style.height = 'auto'; handleChat(v); return; }
+  if (form.id === 'keyForm') { const v = $('#keyInput').value.trim(); if (!v) return; setAppKey(v); state.needsKey = false; renderChat(); toast('Mot de passe enregistré sur cet appareil.', 2200); return; }
   const fd = new FormData(form); const id = form.dataset.id;
   if (kind === 'event') {
     const prev = id ? state.events.find(x => x.id === id) : null;
