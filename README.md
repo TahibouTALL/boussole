@@ -23,11 +23,17 @@ Puis redéployez (bouton **Redeploy** sur le dernier déploiement). La page dét
 
 Le projet Vercel est relié au dépôt GitHub : chaque push sur `main` redéploie le site automatiquement.
 
+## Hors ligne et installation
+
+Les sites Vercel et GitHub Pages fonctionnent sans connexion : un service worker (`pwa/sw.js`) garde une copie de la page, et vos données sont déjà dans le navigateur. Sans réseau, une pastille « Hors ligne » s'affiche et l'assistant passe en mode simple ; l'IA revient dès que la connexion est rétablie. Ouvrez la page une première fois en ligne pour que la copie soit enregistrée.
+
+La page peut aussi s'installer comme une application (icône sur l'écran d'accueil, fenêtre dédiée) : menu du navigateur → « Installer Boussole » ou « Ajouter à l'écran d'accueil » (sur iPhone : Partager → Sur l'écran d'accueil).
+
 ## Fichiers
 
 - `boussole.html` : la source (HTML, CSS, JavaScript, sans dépendance). C'est ce fichier qui est publié comme artefact.
 - `api/chat.js` : la fonction serverless Vercel pour l'IA (utilise le SDK `@anthropic-ai/sdk`).
-- `index.html` : la même page enveloppée dans un document complet pour l'hébergement statique. Regénérer après chaque modification de la source :
+- `index.html` et `sw.js` : la page enveloppée dans un document complet et le service worker, pour l'hébergement statique. `manifest.webmanifest` et `icons/` servent à l'installation comme application (icônes produites par `scripts/make-icons.js`). Regénérer après chaque modification de la source :
 
 ```powershell
 node build.js

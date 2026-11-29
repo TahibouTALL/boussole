@@ -1,12 +1,17 @@
-// Tiny static server for previewing boussole.html wrapped in the same skeleton the artifact host uses.
+// Petit serveur statique d'aperçu : reconstruit index.html et sw.js à chaque ouverture de la page
+// (même enveloppe que l'hébergement statique), et sert le manifeste, les icônes et le service worker.
 const http = require('http'), fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
-const skeleton = body => `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style></head><body>${body}</body></html>`;
+const { buildStatic } = require(path.join(root, 'build.js'));
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 http.createServer((req, res) => {
-  const url = req.url.split('?')[0];
+  let url = decodeURIComponent(req.url.split('?')[0]);
   if (url === '/' || url === '/index.html') {
-    const body = fs.readFileSync(path.join(root, 'boussole.html'), 'utf8');
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return res.end(skeleton(body));
+    buildStatic({ body: fs.readFileSync(path.join(root, 'boussole.html'), 'utf8'), swTemplate: fs.readFileSync(path.join(root, 'pwa', 'sw.js'), 'utf8') }, root);
+    url = '/index.html';
   }
-  res.writeHead(404); res.end('not found');
+  const file = path.normalize(path.join(root, url));
+  if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) { res.writeHead(404); return res.end('not found'); }
+  res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+  res.end(fs.readFileSync(file));
 }).listen(5173, () => console.log('serving on 5173'));

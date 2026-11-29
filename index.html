@@ -3,6 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0E7C73">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Boussole">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <style>:root{color-scheme:light}body{margin:0;font:14px system-ui}img{max-width:100%}[hidden]{display:none!important}</style>
 </head>
 <body>
@@ -287,6 +294,8 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 @keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.98) } }
 
 /* ---- Toasts ---- */
+#offlinePill { position: fixed; top: calc(10px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px; background: var(--amber-soft); color: var(--fg); border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent); font-size: .8rem; font-weight: 700; box-shadow: var(--shadow-lg); animation: pop .2s; white-space: nowrap; max-width: calc(100% - 32px); overflow: hidden; text-overflow: ellipsis; }
+#offlinePill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--amber); flex: none; }
 #toasts { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); display: flex; flex-direction: column; gap: 8px; z-index: 60; width: min(420px, calc(100% - 32px)); }
 .toast { background: var(--fg); color: var(--bg); padding: 11px 14px; border-radius: 12px; display: flex; align-items: center; gap: 12px; box-shadow: var(--shadow-lg); animation: pop .2s; font-weight: 600; font-size: .9rem; }
 .toast button { margin-left: auto; color: var(--amber); font-weight: 800; }
@@ -330,6 +339,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 <button class="chat-fab" id="chatFab" aria-label="Ouvrir l'assistant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-8 8H6l-3 3V12a8 8 0 0 1 8-8h2a8 8 0 0 1 8 8z"/><path d="M9 11h.01M13 11h.01"/></svg></button>
 <div id="modal-root"></div>
 <div id="toasts" aria-live="polite"></div>
+<div id="offlinePill" role="status" hidden><span class="dot"></span>Hors ligne · vos données restent disponibles</div>
 
 <script>
 /* ======================= Utilities ======================= */
@@ -400,7 +410,7 @@ const state = {
   events: [], tasks: [], projects: [], notes: [],
   view: 'home', weekStart: startOfWeek(today()), selectedDay: todayISO(),
   taskFilter: 'open', projectId: null, projectFilter: 'actif',
-  chat: [], chatOpen: false, aiReady: false,
+  chat: [], chatOpen: false, aiReady: false, offline: false,
   ready: false, syncMode: 'local', syncNote: '',
   focus: { total: 25 * 60, left: 25 * 60, running: false, timer: null },
 };
@@ -842,7 +852,7 @@ function renderChat() {
     $('#chatInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#chatForm').requestSubmit(); } });
     $('#chatInput').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'; });
   }
-  $('#chatStatus').innerHTML = state.aiReady ? `<span class="dot" style="background:var(--ok)"></span>Comprend le français naturel · IA${sampleFn ? '' : ' (serveur)'}` : `<span class="dot" style="background:var(--amber)"></span>Mode simple : phrases courtes`;
+  $('#chatStatus').innerHTML = state.offline ? `<span class="dot" style="background:var(--amber)"></span>Hors ligne · mode simple : phrases courtes` : state.aiReady ? `<span class="dot" style="background:var(--ok)"></span>Comprend le français naturel · IA${sampleFn ? '' : ' (serveur)'}` : `<span class="dot" style="background:var(--amber)"></span>Mode simple : phrases courtes`;
   const needKey = !!(serverAI && serverAI.configured && serverAI.needsPassword && !getAppKey());
   let keyForm = $('#keyForm');
   if (needKey && !keyForm) {
@@ -939,11 +949,15 @@ async function handleChat(text) {
   pushMsg('user', text);
   const pending = pushMsg('bot', 'Je réfléchis…', { pending: true });
   let result = null, note = '';
-  if (sampleFn || (serverAI && serverAI.configured)) {
+  const online = navigator.onLine !== false;
+  if (!online && (sampleFn || (serverAI && serverAI.configured))) {
+    note = "Vous êtes hors ligne : j'ai utilisé mon mode simple. L'IA reviendra dès que la connexion sera rétablie.";
+  } else if (sampleFn || (serverAI && serverAI.configured)) {
     try { result = await askClaude(text); }
     catch (e) {
       const code = e && e.code;
-      if (code === 'password') { note = "L'assistant IA est protégé par un mot de passe : saisissez-le sous la conversation, puis renvoyez votre message. En attendant, j'ai utilisé mon mode simple."; }
+      if (navigator.onLine === false || (e instanceof TypeError && !code)) { note = "La connexion a été perdue pendant la demande : j'ai utilisé mon mode simple."; }
+      else if (code === 'password') { note = "L'assistant IA est protégé par un mot de passe : saisissez-le sous la conversation, puis renvoyez votre message. En attendant, j'ai utilisé mon mode simple."; }
       else if (code === 'not_configured') { serverAI.configured = false; state.aiReady = false; note = "La clé API n'est pas encore configurée sur le serveur : je continue en mode simple."; }
       else if (['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed'].includes(code)) { sampleFn = null; state.aiReady = false; note = "L'IA n'est pas autorisée sur cette page : je continue en mode simple (phrases courtes du type « cours demain à 14h »)."; }
       else if (code === 'invalid_json' || code === 'empty_completion' || code === 'refused') { note = "Je n'ai pas bien saisi ; j'ai essayé une lecture simple de votre message."; }
@@ -1399,7 +1413,35 @@ $('#chatFab').addEventListener('click', () => { state.chatOpen = true; renderCha
 setInterval(() => { if (state.ready && !$('#backdrop') && (state.view === 'home' || state.view === 'planning')) render(); }, 60000);
 
 /* ======================= Boot ======================= */
+// Mode hors ligne : indicateur de connexion, et service worker (hors de l'artefact Claude, en http(s) seulement).
+function initOffline() {
+  const sync = () => {
+    state.offline = navigator.onLine === false;
+    const pill = $('#offlinePill'); if (pill) pill.hidden = !state.offline;
+    if (state.ready) renderChat();
+  };
+  window.addEventListener('offline', () => { sync(); toast("Hors ligne : tout continue de fonctionner, sauf l'IA (mode simple).", 4200); });
+  window.addEventListener('online', () => { sync(); toast('Connexion rétablie.'); if (!sampleFn && !(serverAI && serverAI.configured)) initAI(); });
+  sync();
+  if (window.claude || !('serviceWorker' in navigator) || !/^https?:$/.test(location.protocol)) return;
+  window.addEventListener('load', async () => {
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js');
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing; if (!nw) return;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            const el = toast('Nouvelle version de Boussole disponible.', 12000);
+            const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Recharger'; b.onclick = () => location.reload(); el.appendChild(b);
+          }
+        });
+      });
+    } catch (e) { console.warn('Service worker indisponible :', e); }
+  });
+}
+
 (async function boot() {
+  initOffline();
   initAI();
   await store.init();
   if (!state.ready) { state.ready = true; render(); }

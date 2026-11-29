@@ -1,6 +1,6 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "boussole", "runtimeExecutable": "node", "runtimeArgs": [".claude/serve.js"], "port": 5173 }
+    { "name": "boussole", "runtimeExecutable": "node", "runtimeArgs": ["C:\\Users\\22178\\Boussole\\.claude\\serve.js"], "port": 5173 }
   ]
 }
