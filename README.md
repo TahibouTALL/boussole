@@ -7,7 +7,7 @@ Plateforme personnelle d'organisation : planning hebdomadaire, tâches, projets 
 | Version | Lien | Données | Assistant |
 |---|---|---|---|
 | Artefact Claude (complète) | https://claude.ai/artifact/P8QGnLSVm8SQKsFVnfT4u9 | enregistrées dans votre espace Claude, synchronisées entre appareils | IA (Claude) + analyseur intégré |
-| Site Vercel | https://boussole-ebon.vercel.app/ | enregistrées dans le navigateur | IA via la fonction `api/chat` (clé API Anthropic) + analyseur intégré |
+| Site Vercel | https://boussole-henna-delta.vercel.app/ | enregistrées dans le navigateur | IA via la fonction `api/chat` (clé API Anthropic) + analyseur intégré |
 | Site statique (GitHub Pages) | https://tahiboutall.github.io/boussole/ | enregistrées dans le navigateur | analyseur français intégré (phrases courtes) |
 
 ## Activer l'IA sur Vercel
@@ -21,7 +21,7 @@ Le dossier `api/` contient une fonction serverless qui relaie les messages de l'
 
 Puis redéployez (bouton **Redeploy** sur le dernier déploiement). La page détecte automatiquement la fonction : l'en-tête de l'assistant passe à « IA (serveur) ».
 
-Le projet Vercel n'est pas relié à GitHub : le build (`vercel-build.js`) télécharge `boussole.html` depuis la branche `main` du dépôt, donc un simple redéploiement suffit pour publier la dernière version. Pour un déploiement automatique à chaque push, importez le dépôt depuis le tableau de bord Vercel (Add New → Project → GitHub).
+Le projet Vercel est relié au dépôt GitHub : chaque push sur `main` redéploie le site automatiquement.
 
 ## Fichiers
 
