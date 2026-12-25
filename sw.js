@@ -3,7 +3,7 @@
 // - Navigation : réseau d'abord (pour recevoir les mises à jour), cache en secours.
 // - Polices Google : cache d'abord (elles ne changent pas).
 // - api/chat : jamais mis en cache (l'IA a besoin du réseau ; la page bascule en mode simple).
-const VERSION = 'd02f4ec33bf2';
+const VERSION = '5b72fa600852';
 const CACHE = 'boussole-' + VERSION;
 const PRECACHE = ['./', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
 const NAV_TIMEOUT = 4000;
