@@ -6,7 +6,7 @@ const path = require('path');
 const { buildStatic } = require('./build.js');
 
 const RAW = 'https://raw.githubusercontent.com/TahibouTALL/boussole/main/';
-const STATIC = ['manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png'];
+const STATIC = ['manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png', 'icons/og-image.png'];
 
 async function getFile(rel) {
   const local = path.join(__dirname, rel);
