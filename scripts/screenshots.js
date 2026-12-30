@@ -81,9 +81,15 @@ async function main() {
     const js = async e => { const r = await S('Runtime.evaluate', { expression: e, awaitPromise: true, returnByValue: true }); if (r.exceptionDetails) throw new Error(JSON.stringify(r.exceptionDetails.exception || r.exceptionDetails)); return r.result.value; };
     const waitLoad = async () => { const s = events.length; for (let i = 0; i < 80; i++) { if (events.slice(s).some(e => e.method === 'Page.loadEventFired')) return; await sleep(100); } };
     await S('Page.navigate', { url: URL_ }); await waitLoad(); await sleep(1500);
-    console.log('seed', JSON.stringify(await js(SEED))); await sleep(500);
+    if (!process.env.VIDE) { console.log('seed', JSON.stringify(await js(SEED))); await sleep(500); }
 
-    const shots = [
+    const shots = process.env.VIDE ? [
+      { name: 'v1-accueil-vide', w: 1440, h: 900, mobile: false, scheme: 'light', view: 'home' },
+      { name: 'v2-taches-vide', w: 1440, h: 900, mobile: false, scheme: 'light', view: 'tasks' },
+      { name: 'v3-projets-vide', w: 1440, h: 900, mobile: false, scheme: 'light', view: 'projects' },
+      { name: 'v4-notes-vide', w: 1440, h: 900, mobile: false, scheme: 'light', view: 'notes' },
+      { name: 'v5-accueil-vide-mobile', w: 390, h: 844, mobile: true, scheme: 'dark', view: 'home' }
+    ] : [
       { name: '01-accueil-bureau-clair', w: 1440, h: 900, mobile: false, scheme: 'light', view: 'home' },
       { name: '02-planning-bureau-clair', w: 1440, h: 900, mobile: false, scheme: 'light', view: 'planning' },
       { name: '03-taches-bureau-sombre', w: 1440, h: 900, mobile: false, scheme: 'dark', view: 'tasks' },

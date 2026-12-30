@@ -490,6 +490,14 @@ body { background: radial-gradient(900px 520px at 92% -8%, color-mix(in srgb, va
 .modal { border-radius: 28px; }
 .toast { border-radius: 16px; }
 
+
+.empty .btn { background: var(--accent); color: var(--accent-fg); box-shadow: 0 8px 16px -8px rgba(14,124,115,.8); }
+.empty .btn:hover { background: var(--accent-strong); }
+.chat { background: color-mix(in srgb, var(--surface) 55%, var(--bg)); }
+.chat-log::before { content: ""; flex: none; height: 104px; margin-bottom: 2px; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 110'><rect x='40' y='20' width='132' height='50' rx='25' fill='%23FFEDBF'/><path d='M70 66l-8 16 22-12z' fill='%23FFEDBF'/><circle cx='78' cy='45' r='5' fill='%23F6B93B'/><circle cx='98' cy='45' r='5' fill='%23F6B93B'/><circle cx='118' cy='45' r='5' fill='%23F6B93B'/><rect x='150' y='50' width='110' height='42' rx='21' fill='%23D2EDE6'/><path d='M236 88l9 14-22-8z' fill='%23D2EDE6'/><path d='M172 71h66' stroke='%230E7C73' stroke-width='5' stroke-linecap='round'/><path d='M262 18l3 8 8 3-8 3-3 8-3-8-8-3 8-3z' fill='%23F0654B'/><path d='M20 84l2 5 5 2-5 2-2 5-2-5-5-2 5-2z' fill='%230E7C73'/></svg>") center / contain no-repeat; }
+.proj-head { background: linear-gradient(120deg, color-mix(in srgb, var(--pc, var(--accent)) 24%, var(--surface)), var(--surface) 80%); border-radius: 28px; padding: 22px 26px; box-shadow: var(--shadow); }
+.proj-head h1 { font-size: 2.2rem; }
+@media (max-width: 760px) { .proj-head { padding: 18px 18px; border-radius: 24px; } .chat-log::before { height: 84px; } }
 /* --- Mobile --- */
 @media (max-width: 760px) {
   .hero { padding: 22px 20px; border-radius: 26px; gap: 14px; }
@@ -1010,7 +1018,7 @@ function viewProject() {
   const remaining = [...open.map(t => t.title), ...s.ms.filter(m => !m.done).map(m => m.title)];
   return `
   <button class="back" data-view="projects">${I.left} Tous les projets</button>
-  <div class="view-head">
+  <div class="view-head proj-head" style="--pc:${esc(color)}">
     <div style="min-width:0"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><span class="dot" style="background:${esc(color)};width:14px;height:14px"></span><h1>${esc(p.name)}</h1>${statusPill(p)}</div>
     <p class="sub">${p.description ? esc(p.description) : 'Aucune description.'}${p.deadline ? ` · ${cap(deadlineText(p.deadline))} (${fmtDay(p.deadline, { year: true })})` : ''}</p></div>
     <div class="actions"><button class="btn" data-act="edit-project" data-id="${p.id}">${I.pen} Modifier</button>${p.status !== 'termine' ? `<button class="btn ghost" data-act="finish-project" data-id="${p.id}">${I.check} Marquer terminé</button>` : `<button class="btn ghost" data-act="reopen-project" data-id="${p.id}">Rouvrir</button>`}</div>
