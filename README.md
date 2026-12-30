@@ -16,7 +16,9 @@ Le dossier `api/` contient une fonction serverless qui relaie les messages de l'
 
 | Variable | Rôle |
 |---|---|
-| `ANTHROPIC_API_KEY` | votre clé API Anthropic (console.anthropic.com). Sans elle, l'assistant reste en mode simple. |
+| `GEMINI_API_KEY` | votre clé API Google Gemini (aistudio.google.com/apikey). Prioritaire si elle est définie. |
+| `GEMINI_MODEL` | facultatif : modèle Gemini à utiliser (par défaut `gemini-2.5-flash`). |
+| `ANTHROPIC_API_KEY` | votre clé API Anthropic (console.anthropic.com). Utilisée seulement s'il n'y a pas de clé Gemini. Sans aucune clé, l'assistant reste en mode simple. |
 | `APP_PASSWORD` | un mot de passe que la page demande une fois avant d'utiliser l'IA. Recommandé : sans lui, n'importe qui ayant l'adresse du site peut consommer votre clé. |
 
 Puis redéployez (bouton **Redeploy** sur le dernier déploiement). La page détecte automatiquement la fonction : l'en-tête de l'assistant passe à « IA (serveur) ».
@@ -46,3 +48,8 @@ node .claude/serve.js
 ```
 
 Puis ouvrir http://localhost:5173.
+
+
+## Voix
+
+Le bouton micro de l'assistant dicte un message en français (reconnaissance vocale du navigateur : Chrome, Edge ou Safari, internet requis). Après une dictée, la réponse est lue à voix haute. Le bouton haut-parleur en haut du panneau fait lire toutes les réponses. Test : `node scripts/voice-test.js`.

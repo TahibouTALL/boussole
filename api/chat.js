@@ -1,8 +1,12 @@
 // Fonction serverless Vercel : relaie les messages de l'assistant Boussole vers Claude.
 // Variables d'environnement (à définir dans Vercel) :
-//   ANTHROPIC_API_KEY  — clé API Anthropic (obligatoire pour activer l'IA)
+//   GEMINI_API_KEY     — clé API Google Gemini (prioritaire si elle est définie)
+//   GEMINI_MODEL       — modèle Gemini (facultatif, par défaut gemini-2.5-flash)
+//   ANTHROPIC_API_KEY  — clé API Anthropic (utilisée seulement si aucune clé Gemini n'est définie)
 //   APP_PASSWORD       — mot de passe demandé par la page avant d'utiliser l'IA (recommandé, sinon le site est public)
 const Anthropic = require('@anthropic-ai/sdk');
+
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 
 const MODEL = 'claude-opus-5-5';
 const MAX_TURNS = 12;
@@ -21,12 +25,35 @@ function cleanMessages(input) {
   return out;
 }
 
+async function askGemini(messages) {
+  const contents = messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(GEMINI_MODEL) + ':generateContent', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
+    body: JSON.stringify({ contents, generationConfig: { maxOutputTokens: 2000, temperature: 0.3, responseMimeType: 'application/json' } }),
+  });
+  if (r.status === 429) return { status: 429, body: { error: 'rate_limited' } };
+  if (r.status === 401 || r.status === 403) return { status: 503, body: { error: 'bad_key' } };
+  if (!r.ok) {
+    let msg = ''; try { msg = JSON.stringify(await r.json()); } catch (e) { msg = ''; }
+    if (r.status === 400 && /API_KEY|API key/i.test(msg)) return { status: 503, body: { error: 'bad_key' } };
+    return { status: 502, body: { error: 'upstream', status: r.status } };
+  }
+  const j = await r.json();
+  if (j.promptFeedback && j.promptFeedback.blockReason) return { status: 200, body: { refused: true, text: '' } };
+  const c = j.candidates && j.candidates[0];
+  const text = c && c.content && Array.isArray(c.content.parts) ? c.content.parts.map(p => p.text || '').join('') : '';
+  if (!text && c && c.finishReason === 'SAFETY') return { status: 200, body: { refused: true, text: '' } };
+  return { status: 200, body: { text, truncated: !!(c && c.finishReason === 'MAX_TOKENS') } };
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const configured = !!process.env.ANTHROPIC_API_KEY;
+  const provider = process.env.GEMINI_API_KEY ? 'gemini' : process.env.ANTHROPIC_API_KEY ? 'claude' : '';
+  const configured = !!provider;
   const needsPassword = !!process.env.APP_PASSWORD;
 
-  if (req.method === 'GET') return res.status(200).json({ ok: true, configured, needsPassword });
+  if (req.method === 'GET') return res.status(200).json({ ok: true, configured, needsPassword, provider });
   if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' });
 
   // N'accepte que les appels venant de la page elle-même.
@@ -43,6 +70,11 @@ module.exports = async (req, res) => {
   const messages = cleanMessages(body && body.messages);
   if (!messages.length) return res.status(400).json({ error: 'empty' });
   if (messages.reduce((n, m) => n + m.content.length, 0) > MAX_CHARS) return res.status(413).json({ error: 'too_large' });
+
+  if (provider === 'gemini') {
+    try { const out = await askGemini(messages); return res.status(out.status).json(out.body); }
+    catch (error) { console.error(error); return res.status(500).json({ error: 'server_error' }); }
+  }
 
   const client = new Anthropic();
   try {

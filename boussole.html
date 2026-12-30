@@ -478,6 +478,15 @@ body { background: radial-gradient(900px 520px at 92% -8%, color-mix(in srgb, va
 .proj-head { background: linear-gradient(120deg, color-mix(in srgb, var(--pc, var(--accent)) 24%, var(--surface)), var(--surface) 80%); border-radius: 28px; padding: 22px 26px; box-shadow: var(--shadow); }
 .proj-head h1 { font-size: 2.2rem; }
 @media (max-width: 760px) { .proj-head { padding: 18px 18px; border-radius: 24px; } .chat-log::before { height: 84px; } }
+
+.chat-form .mic { width: 44px; height: 44px; border-radius: 16px; background: var(--sun-soft); color: var(--fg); display: grid; place-items: center; flex: none; transition: background .15s, transform .1s; }
+.chat-form .mic:hover { background: var(--sun); color: #3A2500; }
+.chat-form .mic svg { width: 20px; height: 20px; }
+.chat-form .mic.on { background: var(--coral); color: #fff; animation: micpulse 1.2s ease-in-out infinite; }
+@keyframes micpulse { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--coral) 55%, transparent); } 50% { box-shadow: 0 0 0 9px transparent; } }
+.voice-btn { margin-left: auto; } .voice-btn ~ .chat-collapse, .voice-btn ~ .chat-close { margin-left: 0; }
+.voice-btn.on { background: var(--accent-soft); color: var(--accent-strong); border-color: transparent; }
+.voice-btn svg { width: 18px; height: 18px; }
 /* --- Mobile --- */
 @media (max-width: 760px) {
   .hero { padding: 22px 20px; border-radius: 26px; gap: 14px; }
@@ -676,6 +685,7 @@ function guessCategory(text) {
 }
 
 /* ======================= Icons ======================= */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition || null;
 const I = {
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></svg>',
   cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
@@ -688,6 +698,9 @@ const I = {
   right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg>',
   x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   send: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4z"/></svg>',
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/></svg>',
+  volume: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h4l5 4v-13l-5 4z"/><path d="M16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/></svg>',
+  volumeOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h4l5 4v-13l-5 4z"/><path d="M17 9.5l5 5M22 9.5l-5 5"/></svg>',
   spark: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.8 5.6L19.5 9l-5.7 1.6L12 16l-1.8-5.4L4.5 9l5.7-1.4zM19 15l.9 2.6 2.6.9-2.6.9L19 22l-.9-2.6-2.6-.9 2.6-.9zM5 14l.7 2 2 .7-2 .7L5 19.5l-.7-2.1-2-.7 2-.7z"/></svg>',
   compass: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z" fill="currentColor"/></svg>',
   pin: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M14 3l7 7-3 1-4 4v5l-2 1-3-5-5-3 1-2h5l4-4z"/></svg>',
@@ -1060,15 +1073,15 @@ function renderChat() {
   if (!c.dataset.built) {
     c.dataset.built = '1';
     c.innerHTML = `
-      <div class="chat-head"><div class="chat-avatar">${I.spark}</div><div><h2>Assistant</h2><div class="st" id="chatStatus"></div></div><button class="btn icon ghost chat-collapse" data-act="chat-collapse" aria-label="Réduire l'assistant" title="Réduire l'assistant">${I.right}</button><button class="btn icon ghost chat-close" data-act="chat-close" aria-label="Fermer">${I.x}</button></div>
+      <div class="chat-head"><div class="chat-avatar">${I.spark}</div><div><h2>Assistant</h2><div class="st" id="chatStatus"></div></div>${'speechSynthesis' in window ? `<button class="btn icon ghost voice-btn" id="voiceBtn" data-act="voice-toggle" aria-pressed="false" aria-label="Lire les réponses à voix haute" title="Lire les réponses à voix haute">${I.volumeOff}</button>` : ''}<button class="btn icon ghost chat-collapse" data-act="chat-collapse" aria-label="Réduire l'assistant" title="Réduire l'assistant">${I.right}</button><button class="btn icon ghost chat-close" data-act="chat-close" aria-label="Fermer">${I.x}</button></div>
       <div class="chat-log" id="chatLog"></div>
       <div class="chips" id="chatChips"></div>
-      <form class="chat-form" id="chatForm"><textarea class="input" id="chatInput" rows="1" placeholder="Ex. : j'ai cours demain à 14h…" aria-label="Message"></textarea><button class="send" type="submit" aria-label="Envoyer">${I.send}</button></form>`;
-    renderChips();
+      <form class="chat-form" id="chatForm"><textarea class="input" id="chatInput" rows="1" placeholder="Ex. : j'ai cours demain à 14h…" aria-label="Message"></textarea>${SR ? `<button class="mic" id="micBtn" type="button" data-act="mic" aria-pressed="false" aria-label="Dicter un message" title="Dicter un message">${I.mic}</button>` : ''}<button class="send" type="submit" aria-label="Envoyer">${I.send}</button></form>`;
+    renderChips(); updateVoiceUI();
     $('#chatInput').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#chatForm').requestSubmit(); } });
     $('#chatInput').addEventListener('input', e => { e.target.style.height = 'auto'; e.target.style.height = Math.min(e.target.scrollHeight, 120) + 'px'; });
   }
-  $('#chatStatus').innerHTML = state.offline ? `<span class="dot" style="background:var(--amber)"></span>Hors ligne · mode simple : phrases courtes` : state.aiReady ? `<span class="dot" style="background:var(--ok)"></span>Comprend le français naturel · IA${sampleFn ? '' : ' (serveur)'}` : `<span class="dot" style="background:var(--amber)"></span>Mode simple : phrases courtes`;
+  $('#chatStatus').innerHTML = state.offline ? `<span class="dot" style="background:var(--amber)"></span>Hors ligne · mode simple : phrases courtes` : state.aiReady ? `<span class="dot" style="background:var(--ok)"></span>Comprend le français naturel · IA${sampleFn ? '' : (serverAI && serverAI.provider === 'gemini' ? ' (Gemini)' : ' (serveur)')}` : `<span class="dot" style="background:var(--amber)"></span>Mode simple : phrases courtes`;
   const needKey = !!(serverAI && serverAI.configured && serverAI.needsPassword && !getAppKey());
   let keyForm = $('#keyForm');
   if (needKey && !keyForm) {
@@ -1093,7 +1106,7 @@ async function initAI() {
   try { sampleFn = window.claude?.use ? await window.claude.use('sample') : null; } catch (e) { sampleFn = null; }
   if (!sampleFn && !window.claude) {
     // Hébergée hors de Claude : l'IA passe par la fonction serveur api/chat si elle existe.
-    try { const r = await fetch('api/chat', { method: 'GET', cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j && j.ok) serverAI = { configured: !!j.configured, needsPassword: !!j.needsPassword }; } } catch (e) { serverAI = null; }
+    try { const r = await fetch('api/chat', { method: 'GET', cache: 'no-store' }); if (r.ok) { const j = await r.json(); if (j && j.ok) serverAI = { configured: !!j.configured, needsPassword: !!j.needsPassword, provider: j.provider || '' }; } } catch (e) { serverAI = null; }
   }
   state.aiReady = !!sampleFn || !!(serverAI && serverAI.configured);
   if (state.ready) renderChat();
@@ -1161,8 +1174,64 @@ const ERR_COPY = {
   session_expired: 'Votre session Claude a expiré : reconnectez-vous pour retrouver la compréhension complète.',
   upstream_error: "L'IA n'a pas répondu ; j'ai utilisé mon mode simple pour cette demande.",
 };
-async function handleChat(text) {
+
+/* ---- Voix : dictée (reconnaissance vocale du navigateur) et lecture des réponses ---- */
+const voice = { rec: null, on: false, always: false };
+try { voice.always = localStorage.getItem('boussole:speak') === '1'; } catch (e) {}
+function updateVoiceUI() {
+  const m = $('#micBtn'); if (m) { m.classList.toggle('on', voice.on); m.setAttribute('aria-pressed', voice.on ? 'true' : 'false'); m.setAttribute('aria-label', voice.on ? 'Arrêter la dictée' : 'Dicter un message'); }
+  const v = $('#voiceBtn'); if (v) { v.classList.toggle('on', voice.always); v.setAttribute('aria-pressed', voice.always ? 'true' : 'false'); v.innerHTML = voice.always ? I.volume : I.volumeOff; }
+  const i = $('#chatInput'); if (i) i.placeholder = voice.on ? 'Je vous écoute…' : "Ex. : j'ai cours demain à 14h…";
+}
+function stopSpeaking() { try { if ('speechSynthesis' in window) speechSynthesis.cancel(); } catch (e) {} }
+function speak(text) {
+  if (!('speechSynthesis' in window) || !text) return;
+  let t = String(text).replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
+  if (t.length > 420) { const cut = t.slice(0, 420); const k = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? ')); t = k > 120 ? cut.slice(0, k + 1) : cut; }
+  if (!t) return;
+  try {
+    stopSpeaking();
+    const u = new SpeechSynthesisUtterance(t); u.lang = 'fr-FR'; u.rate = 1.03;
+    const fr = speechSynthesis.getVoices().filter(x => /^fr/i.test(x.lang)); const pick = fr.find(x => /natural|online|google|thomas|denise|henri|amelie|audrey/i.test(x.name)) || fr[0]; if (pick) u.voice = pick;
+    speechSynthesis.speak(u);
+  } catch (e) {}
+}
+function stopMic() { try { if (voice.rec) voice.rec.stop(); } catch (e) {} }
+function startMic() {
+  if (!SR) return;
+  if (voice.on) { stopMic(); return; }
+  stopSpeaking();
+  const input = $('#chatInput'); if (!input) return;
+  const rec = new SR(); rec.lang = 'fr-FR'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  let finalText = '', failed = false; const base = input.value.trim();
+  rec.onresult = e => {
+    let interim = '';
+    for (let k = e.resultIndex; k < e.results.length; k++) { const r = e.results[k]; if (r.isFinal) finalText += r[0].transcript + ' '; else interim += r[0].transcript; }
+    input.value = [base, (finalText + interim).trim()].filter(Boolean).join(' ');
+    input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+  };
+  rec.onerror = e => {
+    failed = true;
+    const msg = { 'not-allowed': "Le micro est bloqué : autorisez-le dans la barre d'adresse du navigateur.", 'service-not-allowed': "Le micro est bloqué : autorisez-le dans la barre d'adresse du navigateur.", 'no-speech': "Je n'ai rien entendu. Réessayez en parlant près du micro.", 'audio-capture': "Aucun micro n'a été détecté.", 'network': "La dictée a besoin d'internet pour fonctionner." }[e.error];
+    if (msg) toast(msg, 4200);
+  };
+  rec.onend = () => {
+    voice.on = false; voice.rec = null; updateVoiceUI();
+    const v = input.value.trim();
+    if (!failed && finalText.trim() && v) { input.value = ''; input.style.height = 'auto'; handleChat(v, true); }
+  };
+  try { rec.start(); voice.rec = rec; voice.on = true; updateVoiceUI(); }
+  catch (e) { toast("Impossible de démarrer la dictée.", 3000); }
+}
+function toggleVoiceReplies() {
+  voice.always = !voice.always;
+  try { localStorage.setItem('boussole:speak', voice.always ? '1' : '0'); } catch (e) {}
+  if (!voice.always) stopSpeaking();
+  updateVoiceUI(); toast(voice.always ? 'Les réponses seront lues à voix haute.' : 'Lecture à voix haute désactivée.', 2200);
+}
+async function handleChat(text, viaVoice) {
   text = text.trim(); if (!text) return;
+  stopSpeaking();
   pushMsg('user', text);
   const pending = pushMsg('bot', 'Je réfléchis…', { pending: true });
   let result = null, note = '';
@@ -1190,6 +1259,7 @@ async function handleChat(text) {
   reply = reply.replace(/\.\.(?!\.)/g, '.');
   state.chat.splice(state.chat.indexOf(pending), 1);
   pushMsg('bot', reply, { cards: made.filter(m => m.card).map(m => m.card) });
+  if (viaVoice || voice.always) speak(reply);
 }
 function summarize(made) {
   const real = made.filter(m => m.kind !== 'miss');
@@ -1572,6 +1642,8 @@ document.addEventListener('click', async e => {
     case 'close': closeModal(); break;
     case 'more-chips': state.chipsAll = true; renderChips(); break;
     case 'chat-collapse': setChatCollapsed(true); break;
+    case 'mic': startMic(); break;
+    case 'voice-toggle': toggleVoiceReplies(); break;
     case 'export-data': exportData(); break;
     case 'chat-close': state.chatOpen = false; renderChat(); break;
     case 'ask-delete': { const w = $('#delWrap'); const tpl = $('#delConfirm'); if (w && tpl) { w.innerHTML = ''; w.appendChild(tpl.content.cloneNode(true)); w.style.display = 'flex'; w.style.alignItems = 'center'; w.style.gap = '8px'; w.style.flexWrap = 'wrap'; w.style.flexBasis = '100%'; } break; }
